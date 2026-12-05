@@ -17,3 +17,31 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 input, select, textarea { background: var(--color-bg); border: 1px solid var(--color-line); border-radius: 10px; padding: 9px 12px; outline: none; color: inherit; min-width: 0; }
 input:focus, select:focus { border-color: var(--color-accent); }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* ---------- printed timesheet (Logs → Weeks → Print) ---------- */
+#print-root { display: none; }
+@media print {
+  html.printing, html.printing body { background: #fff !important; color: #000 !important; }
+  html.printing #root { display: none !important; }
+  html.printing #print-root { display: block; }
+  @page { size: A4; margin: 12mm; }
+}
+.ts { padding: 0 1px; font: 11px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #000; }
+.ts h1 { font-size: 20px; font-weight: 700; margin: 0; }
+.ts h2 { font-size: 14px; font-weight: 700; margin: 14px 0 6px; }
+.ts h3 { font-size: 12px; font-weight: 700; margin: 12px 0 4px; break-after: avoid; }
+.ts h3 small { font-weight: 400; color: #444; }
+.ts .sub { color: #444; margin-bottom: 6px; }
+.ts table { width: calc(100% - 1px); border-collapse: collapse; break-inside: auto; }
+.ts tr { break-inside: avoid; }
+.ts th, .ts td { border: 1px solid #999; padding: 4px 6px; text-align: left; }
+.ts th { background: #eee; font-weight: 600; }
+.ts thead { display: table-header-group; }
+.ts tfoot td { font-weight: 700; background: #f4f4f4; }
+.ts .n { text-align: right; white-space: nowrap; }
+.ts .b { font-weight: 700; }
+.ts .sig { width: 22%; }
+.ts .signs { display: flex; gap: 40px; margin-top: 28px; }
+.ts .signs div { flex: 1; border-top: 1px solid #000; padding-top: 3px; text-align: center; }
+.ts .pb { break-before: page; }
+.ts table.d { table-layout: fixed; }

@@ -70,7 +70,8 @@ Older phones: Settings → Face detector → **Fast**, and lower *AI checks per 
 
 **Logs → 📅 Weeks**
 1. **Export:** pick a week (◀ Earlier / This week / Later ▶) and how many weeks (1–12) → **Export CSV**.
-   One row per person per day: `Date, Day, Name, Role, Time In, Time Out, Hours, Rate, Pay Basis, Salary, Sightings, Device`, plus a **TOTAL** row (days, hours, salary).
+   One row per person per day: `Date, Day, Name, Role, Time In, Time Out, Hours, Rate, Pay Basis, Salary, Sightings, Device`, a **Total pay** line under each worker, and the overall **TOTAL** row (days, hours, salary).
+   **🖨 Print timesheet** prints (or saves as PDF) a summary with **Total Pay per worker**, the **Grand Total**, signature lines, then the daily details per worker.
    - Set each person's pay rate in **People → person → Edit**: *per day* (paid the rate for each day present) or *per hour* (rate × hours from Time In to Time Out).
    - Cloud (Supabase) users: run `supabase.sql` again once in the SQL Editor to add the pay rate columns. It's safe to re-run.
 2. Open it in Excel or Google Sheets. Fix wrong times, add missing days, add people (e.g. paper logbook entries). Save as **CSV**.

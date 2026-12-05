@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Btn, Modal, Note, useApp } from './ui'
-import { TEMPLATE, attendanceRows, totals, download, importAttendance, readAttendanceCsv, rowsToCsv, weeksRange, ymd } from '../lib/attendance'
+import { TEMPLATE, attendanceRows, printHtml, timesheetHtml, totals, download, importAttendance, readAttendanceCsv, rowsToCsv, weeksRange, ymd } from '../lib/attendance'
 
 const fmt = ts => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
@@ -30,6 +30,19 @@ export default function WeeksModal({ open, onClose, date, onImported }) {
         download(rowsToCsv(rows), `kir-attendance-${range.label.replace(' to ', '_to_')}.csv`)
         const t = totals(rows); setSummary({ ...t, noRate: [...new Set(rows.filter(r => !r.rate).map(r => r.name))] })
         toast(`⬇ ${rows.length} record(s) exported`)
+      }
+    } catch (e) { toast(e.message) }
+    setBusy('')
+  }
+
+  const print = async () => {
+    setBusy('print')
+    try {
+      const rows = await attendanceRows(range.from, range.to, people)
+      if (!rows.length) toast('No attendance in those weeks')
+      else {
+        const t = totals(rows); setSummary({ ...t, noRate: [...new Set(rows.filter(r => !r.rate).map(r => r.name))] })
+        printHtml(timesheetHtml(rows, range.label))
       }
     } catch (e) { toast(e.message) }
     setBusy('')
@@ -73,10 +86,13 @@ export default function WeeksModal({ open, onClose, date, onImported }) {
             <Btn sm onClick={() => shift(1)}>Later ▶</Btn>
           </div>
           <div className="text-muted text-xs">{range.label} (Mon–Sun)</div>
-          <Btn v="primary" disabled={!!busy} onClick={exportCsv}>{busy === 'export' ? 'Exporting…' : '⬇ Export CSV'}</Btn>
+          <div className="grid grid-cols-2 gap-2">
+            <Btn v="primary" disabled={!!busy} onClick={exportCsv}>{busy === 'export' ? 'Exporting…' : '⬇ Export CSV'}</Btn>
+            <Btn v="primary" disabled={!!busy} onClick={print}>{busy === 'print' ? 'Preparing…' : '🖨 Print timesheet'}</Btn>
+          </div>
           {summary && <Note>Total: <b>{summary.days}</b> day(s) · <b>{summary.hours.toFixed(2)}</b> hours · Salary <b>{summary.salary.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>
             {summary.noRate.length > 0 && <div className="mt-1 text-warn">No pay rate set for: {summary.noRate.join(', ')} (salary 0). Set it in People → person → Edit.</div>}</Note>}
-          <div className="text-muted text-xs">One row per person per day: Date, Name, Role, Time In, Time Out, Hours, Rate, Salary, and a TOTAL row at the bottom. Opens in Excel / Google Sheets.</div>
+          <div className="text-muted text-xs">One row per person per day: Date, Name, Role, Time In, Time Out, Hours, Rate, Salary, a Total pay line per worker, and the overall TOTAL. Print gives a summary with Total Pay per worker, Grand Total and signature lines.</div>
         </section>
 
         <section className="grid gap-2 border-t border-line pt-3">

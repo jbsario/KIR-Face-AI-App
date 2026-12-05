@@ -65,15 +65,69 @@ export function totals(rows) {
   return rows.reduce((t, r) => ({ hours: t.hours + hoursOf(r), salary: t.salary + salaryOf(r), days: t.days + 1 }), { hours: 0, salary: 0, days: 0 })
 }
 
+/** Rows grouped per worker (by name), each with its days and total pay. */
+export function byWorker(rows) {
+  const m = new Map()
+  for (const r of rows) {
+    const w = m.get(r.person_id) || { name: r.name, role: r.role, rate: r.rate, rate_type: r.rate_type, rows: [] }
+    w.rows.push(r); m.set(r.person_id, w)
+  }
+  return [...m.values()].map(w => ({ ...w, rows: w.rows.sort((a, b) => a.day.localeCompare(b.day) || a.first - b.first), ...totals(w.rows) }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+const dayName = day => DAYS[new Date(day + 'T00:00:00').getDay()]
+const basis = t => (t === 'hour' ? 'per hour' : 'per day')
+
+/** CSV grouped per worker: their days, then a "Total pay" line per worker, then the overall TOTAL. */
 export function rowsToCsv(rows) {
   const q = s => `"${String(s ?? '').replace(/"/g, '""')}"`
-  const t = totals(rows)
-  const lines = [CSV_HEADER, ...rows.map(r => [r.day, DAYS[new Date(r.day + 'T00:00:00').getDay()], r.name, r.role,
-    hm(r.first), hm(r.last), hoursOf(r).toFixed(2), money(r.rate), r.rate_type === 'hour' ? 'per hour' : 'per day', money(salaryOf(r)),
-    r.n, [...r.devices].join(' / ')]),
-    ['', '', 'TOTAL', `${t.days} day(s)`, '', '', t.hours.toFixed(2), '', '', money(t.salary), '', '']]
+  const t = totals(rows), lines = [CSV_HEADER]
+  for (const w of byWorker(rows)) {
+    for (const r of w.rows) lines.push([r.day, dayName(r.day), r.name, r.role, hm(r.first), hm(r.last), hoursOf(r).toFixed(2),
+      money(r.rate), basis(r.rate_type), money(salaryOf(r)), r.n, [...r.devices].join(' / ')])
+    lines.push(['', '', `Total pay: ${w.name}`, `${w.days} day(s)`, '', '', w.hours.toFixed(2), '', '', money(w.salary), '', ''])
+  }
+  lines.push(['', '', 'TOTAL', `${t.days} day(s)`, '', '', t.hours.toFixed(2), '', '', money(t.salary), '', ''])
   // BOM so Excel opens names with ñ / accents correctly
-  return '\ufeff' + lines.map(l => l.map(q).join(',')).join('\r\n')
+  return '﻿' + lines.map(l => l.map(q).join(',')).join('\r\n')
+}
+
+// ------------------------------------------------------------------ print
+
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const peso = n => Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** Printable timesheet: summary (one line per worker with Total Pay + Grand Total), then daily details per worker. */
+export function timesheetHtml(rows, label, title = 'Timesheet') {
+  const ws = byWorker(rows), t = totals(rows)
+  const summary = ws.map(w => `<tr><td>${esc(w.name)}</td><td>${esc(w.role)}</td><td class="n">${w.days}</td><td class="n">${w.hours.toFixed(2)}</td>
+    <td class="n">${w.rate ? peso(w.rate) + ' ' + basis(w.rate_type) : '<i>no rate</i>'}</td><td class="n b">${peso(w.salary)}</td><td class="sig"></td></tr>`).join('')
+  const details = ws.map(w => `<h3>${esc(w.name)}${w.role ? ` <small>· ${esc(w.role)}</small>` : ''}</h3>
+    <table class="d"><thead><tr><th>Date</th><th>Day</th><th>Time In</th><th>Time Out</th><th class="n">Hours</th><th class="n">Pay</th></tr></thead><tbody>
+    ${w.rows.map(r => `<tr><td>${r.day}</td><td>${dayName(r.day)}</td><td>${hm(r.first)}</td><td>${hm(r.last)}${new Date(r.last).getDate() !== new Date(r.first).getDate() ? ' (+1)' : ''}</td>
+      <td class="n">${hoursOf(r).toFixed(2)}</td><td class="n">${peso(salaryOf(r))}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="4">Total pay: ${esc(w.name)} (${w.days} day${w.days === 1 ? '' : 's'})</td><td class="n">${w.hours.toFixed(2)}</td><td class="n">${peso(w.salary)}</td></tr></tfoot></table>`).join('')
+  return `<div class="ts">
+  <h1>${esc(title)}</h1><div class="sub">${esc(label)} · printed ${esc(new Date().toLocaleString())}</div>
+  <h2>Summary</h2>
+  <table><thead><tr><th>Worker</th><th>Role</th><th class="n">Days</th><th class="n">Hours</th><th class="n">Rate</th><th class="n">Total Pay</th><th>Signature</th></tr></thead>
+  <tbody>${summary}</tbody>
+  <tfoot><tr><td colspan="2">GRAND TOTAL (${ws.length} worker${ws.length === 1 ? '' : 's'})</td><td class="n">${t.days}</td><td class="n">${t.hours.toFixed(2)}</td><td></td><td class="n">${peso(t.salary)}</td><td></td></tr></tfoot></table>
+  <div class="signs"><div>Prepared by</div><div>Approved by</div></div>
+  <h2 class="pb">Daily details</h2>${details}
+</div>`
+}
+
+/** Print using the page itself (works on phones, where pop-ups and iframes often don't print). */
+export function printHtml(html) {
+  let el = document.getElementById('print-root')
+  if (!el) { el = document.createElement('div'); el.id = 'print-root'; document.body.appendChild(el) }
+  el.innerHTML = html
+  document.documentElement.classList.add('printing')
+  const done = () => { document.documentElement.classList.remove('printing'); el.innerHTML = ''; window.removeEventListener('afterprint', done) }
+  window.addEventListener('afterprint', done)
+  setTimeout(() => window.print(), 50)
 }
 
 export function download(text, filename) {
@@ -163,7 +217,7 @@ export function readAttendanceCsv(text, people) {
     const line = i + 2, get = k => (ci[k] >= 0 ? r[ci[k]] ?? '' : '').trim()
     const name = get('name').replace(/\s+/g, ' '), day = parseDate(get('date'))
     const tin = parseTime(get('in')), tout = get('out') ? parseTime(get('out')) : tin
-    if (norm(name) === 'total' && !get('date')) return // totals row from an exported file
+    if (!get('date') && /^(total|subtotal)\b/.test(norm(name))) return // total lines from an exported file
     if (!name) return errors.push(`Row ${line}: no name`)
     if (!day) return errors.push(`Row ${line} (${name}): can't read date "${get('date')}"`)
     if (tin == null) return errors.push(`Row ${line} (${name}): can't read Time In "${get('in')}"`)
