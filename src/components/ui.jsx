@@ -94,7 +94,9 @@ export function useToast() {
 
 export const EventRow = ({ e, onZoom, action }) => (
   <div className="flex items-center gap-2.5 bg-panel border border-line rounded-xl p-2">
-    <img src={e.image || ''} onClick={() => onZoom?.(e.image)} className="w-12 h-12 rounded-lg object-cover bg-black cursor-pointer shrink-0" loading="lazy" />
+    {e.image
+      ? <img src={e.image} onClick={() => onZoom?.(e.image)} className="w-12 h-12 rounded-lg object-cover bg-black cursor-pointer shrink-0" loading="lazy" />
+      : <div className="w-12 h-12 rounded-lg bg-panel2 flex items-center justify-center text-lg shrink-0">📄</div>}
     <div className="flex-1 min-w-0">
       <div className="font-semibold flex items-center gap-2 flex-wrap">{e.status === 'unknown' ? 'Unknown person' : e.name} <Chip status={e.status} /></div>
       <div className="text-muted text-xs">{e.camera} · {new Date(e.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

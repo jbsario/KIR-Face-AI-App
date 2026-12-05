@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Btn, Card, Empty, EventRow, Header, Modal, PersonPicker, Zoom, useApp } from '../components/ui'
 import { dayRange, learnFromEvents, todayStr } from '../lib/engine'
 import { store } from '../lib/store'
+import WeeksModal from '../components/WeeksModal'
 
 const hhmm = ts => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
@@ -13,6 +14,7 @@ export default function Logs() {
   const [fix, setFix] = useState(null)
   const [busy, setBusy] = useState(false)
   const [zoom, setZoom] = useState(null)
+  const [weeks, setWeeks] = useState(false)
 
   const load = async () => { const { from, to } = dayRange(date); setEvents(await store.events.list({ from, to, limit: 2000 })) }
   useEffect(() => { load().catch(e => toast(e.message)) }, [date])
@@ -55,7 +57,7 @@ export default function Logs() {
           {[['attendance', 'Attendance'], ['events', 'All events']].map(([k, l]) =>
             <button key={k} onClick={() => setTab(k)} className={`px-3.5 py-1.5 rounded-lg text-sm ${tab === k ? 'bg-panel2 font-semibold' : 'text-muted'}`}>{l}</button>)}
         </div>
-        <div className="flex gap-2"><input type="date" value={date} onChange={e => setDate(e.target.value)} /><Btn onClick={csv}>⬇ CSV</Btn></div>
+        <div className="flex gap-2"><input type="date" value={date} onChange={e => setDate(e.target.value)} /><Btn onClick={csv}>⬇ CSV</Btn><Btn onClick={() => setWeeks(true)}>📅 Weeks</Btn></div>
       </div>
       {events === null ? <Empty>Loading…</Empty> : tab === 'attendance' ? (
         rows.length ? (
@@ -65,7 +67,7 @@ export default function Logs() {
               <tbody>{rows.map(([id, a]) => (
                 <tr key={id} className="border-t border-line">
                   <td className="p-2.5"><a href={`#person/${id}`} className="font-semibold text-accent">{a.name}</a></td>
-                  <td className="p-2.5">{hhmm(a.first)}</td><td className="p-2.5">{hhmm(a.last)}</td><td className="p-2.5">{a.n}×</td>
+                  <td className="p-2.5">{hhmm(a.first)}{a.cams.has('Import') && <span className="text-muted text-[10px] ml-1">imported</span>}</td><td className="p-2.5">{hhmm(a.last)}</td><td className="p-2.5">{a.n}×</td>
                 </tr>))}</tbody>
             </table>
           </Card>
@@ -84,6 +86,7 @@ export default function Logs() {
           <Btn sm className="mt-2" onClick={async () => { await store.events.update(fix.id, { status: 'ignored' }); setFix(null); load() }}>Ignore this event</Btn>
         </>}
       </Modal>
+      <WeeksModal open={weeks} onClose={() => setWeeks(false)} date={date} onImported={load} />
       <Zoom src={zoom} onClose={() => setZoom(null)} />
     </div>
   )

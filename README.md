@@ -66,7 +66,19 @@ Put Supabase keys in `.env` (copy `.env.example`) to test cloud mode.
 Settings → **Match threshold**: raise (0.55–0.60) if it mixes people up; lower (0.45) if registered people show as Unknown.
 Older phones: Settings → Face detector → **Fast**, and lower *AI checks per second* to 2.
 
-## 5. How it works
+## 5. Weekly attendance: export and mass upload
+
+**Logs → 📅 Weeks**
+1. **Export:** pick a week (◀ Earlier / This week / Later ▶) and how many weeks (1–12) → **Export CSV**.
+   One row per person per day: `Date, Day, Name, Role, Time In, Time Out, Hours, Sightings, Device`.
+2. Open it in Excel or Google Sheets. Fix wrong times, add missing days, add people (e.g. paper logbook entries). Save as **CSV**.
+3. **Import:** *Choose CSV file*. The app shows a preview and lists any rows it can't read before saving anything.
+   - Needed columns: `Date, Name, Time In`. `Time Out` and `Role` are optional. *Blank template* gives an empty file.
+   - Dates: `2026-12-01` or `12/01/2026`. Times: `08:05`, `8:05 AM`, `5pm`. Time out earlier than time in = night shift (ends next day).
+   - Names are matched to People (capital letters don't matter). New names can be added automatically.
+   - **Use the file's times as correct** (on by default): older records of that person on that day are set aside, so the file's Time In/Out are the ones shown. Nothing is deleted. Uploading the same file twice doesn't create duplicates.
+
+## 6. How it works
 
 | Part | Tech |
 |---|---|
@@ -79,7 +91,7 @@ Older phones: Settings → Face detector → **Fast**, and lower *AI checks per 
 
 Models (≈12 MB) are in `public/models` and download once per device (cached).
 
-## 6. Privacy (Philippines)
+## 7. Privacy (Philippines)
 
 Face photos and signatures are **sensitive personal information** under the Data Privacy Act (RA 10173).
 - Get consent from people you register (staff, members)
