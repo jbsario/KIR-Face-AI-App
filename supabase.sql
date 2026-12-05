@@ -37,6 +37,10 @@ create table if not exists public.events (
   seen int default 1
 );
 
+-- Pay rate for the weekly time sheet (safe to run again on an existing database)
+alter table public.people add column if not exists rate real default 0;
+alter table public.people add column if not exists rate_type text default 'day';  -- day | hour
+
 create index if not exists events_user_ts on public.events (user_id, ts desc);
 create index if not exists events_status on public.events (user_id, status);
 create index if not exists samples_person on public.samples (person_id);

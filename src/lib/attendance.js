@@ -45,7 +45,8 @@ export async function attendanceRows(from, to, people) {
     const day = ymd(new Date(e.ts))
     const k = `${e.person_id}|${day}`
     const r = map.get(k) || { day, person_id: e.person_id, name: byId.get(e.person_id)?.name || e.name,
-      role: byId.get(e.person_id)?.role || '', first: e.ts, last: e.last_ts || e.ts, n: 0, devices: new Set() }
+      role: byId.get(e.person_id)?.role || '', rate: Number(byId.get(e.person_id)?.rate) || 0,
+      rate_type: byId.get(e.person_id)?.rate_type === 'hour' ? 'hour' : 'day', first: e.ts, last: e.last_ts || e.ts, n: 0, devices: new Set() }
     r.first = Math.min(r.first, e.ts); r.last = Math.max(r.last, e.last_ts || e.ts); r.n++
     if (e.camera) r.devices.add(e.camera)
     map.set(k, r)
@@ -53,14 +54,26 @@ export async function attendanceRows(from, to, people) {
   return [...map.values()].sort((a, b) => a.day.localeCompare(b.day) || a.first - b.first)
 }
 
-export const CSV_HEADER = ['Date', 'Day', 'Name', 'Role', 'Time In', 'Time Out', 'Hours', 'Sightings', 'Device']
+export const CSV_HEADER = ['Date', 'Day', 'Name', 'Role', 'Time In', 'Time Out', 'Hours', 'Rate', 'Pay Basis', 'Salary', 'Sightings', 'Device']
+
+export const hoursOf = r => (r.last - r.first) / 3600000
+/** Per day = the day's rate if present that day. Per hour = rate × hours between time in and time out. */
+export const salaryOf = r => (r.rate_type === 'hour' ? r.rate * hoursOf(r) : r.rate)
+const money = n => (Math.round(n * 100) / 100).toFixed(2)
+
+export function totals(rows) {
+  return rows.reduce((t, r) => ({ hours: t.hours + hoursOf(r), salary: t.salary + salaryOf(r), days: t.days + 1 }), { hours: 0, salary: 0, days: 0 })
+}
 
 export function rowsToCsv(rows) {
   const q = s => `"${String(s ?? '').replace(/"/g, '""')}"`
+  const t = totals(rows)
   const lines = [CSV_HEADER, ...rows.map(r => [r.day, DAYS[new Date(r.day + 'T00:00:00').getDay()], r.name, r.role,
-    hm(r.first), hm(r.last), ((r.last - r.first) / 3600000).toFixed(2), r.n, [...r.devices].join(' / ')])]
+    hm(r.first), hm(r.last), hoursOf(r).toFixed(2), money(r.rate), r.rate_type === 'hour' ? 'per hour' : 'per day', money(salaryOf(r)),
+    r.n, [...r.devices].join(' / ')]),
+    ['', '', 'TOTAL', `${t.days} day(s)`, '', '', t.hours.toFixed(2), '', '', money(t.salary), '', '']]
   // BOM so Excel opens names with ñ / accents correctly
-  return '﻿' + lines.map(l => l.map(q).join(',')).join('\r\n')
+  return '\ufeff' + lines.map(l => l.map(q).join(',')).join('\r\n')
 }
 
 export function download(text, filename) {
@@ -71,7 +84,7 @@ export function download(text, filename) {
 }
 
 /** Empty file with the right columns and an example row, for typing attendance by hand. */
-export const TEMPLATE = '﻿' + [CSV_HEADER.join(','), `${ymd(new Date())},,Juan Dela Cruz,Staff,08:00,17:00,,,`].join('\r\n')
+export const TEMPLATE = '﻿' + [CSV_HEADER.join(','), `${ymd(new Date())},,Juan Dela Cruz,Staff,08:00,17:00,,,,,,`].join('\r\n')
 
 // ------------------------------------------------------------------ import
 
@@ -150,6 +163,7 @@ export function readAttendanceCsv(text, people) {
     const line = i + 2, get = k => (ci[k] >= 0 ? r[ci[k]] ?? '' : '').trim()
     const name = get('name').replace(/\s+/g, ' '), day = parseDate(get('date'))
     const tin = parseTime(get('in')), tout = get('out') ? parseTime(get('out')) : tin
+    if (norm(name) === 'total' && !get('date')) return // totals row from an exported file
     if (!name) return errors.push(`Row ${line}: no name`)
     if (!day) return errors.push(`Row ${line} (${name}): can't read date "${get('date')}"`)
     if (tin == null) return errors.push(`Row ${line} (${name}): can't read Time In "${get('in')}"`)

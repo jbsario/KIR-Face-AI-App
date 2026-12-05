@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Btn, Modal, Note, useApp } from './ui'
-import { TEMPLATE, attendanceRows, download, importAttendance, readAttendanceCsv, rowsToCsv, weeksRange, ymd } from '../lib/attendance'
+import { TEMPLATE, attendanceRows, totals, download, importAttendance, readAttendanceCsv, rowsToCsv, weeksRange, ymd } from '../lib/attendance'
 
 const fmt = ts => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
@@ -14,18 +14,23 @@ export default function WeeksModal({ open, onClose, date, onImported }) {
   const [replace, setReplace] = useState(true)
   const [createMissing, setCreateMissing] = useState(true)
   const [result, setResult] = useState(null)
+  const [summary, setSummary] = useState(null)
 
-  useEffect(() => { if (open) { setStart(date); setResult(null) } }, [open, date])
+  useEffect(() => { if (open) { setStart(date); setResult(null); setSummary(null) } }, [open, date])
 
   const range = weeksRange(start, count)
-  const shift = w => { const d = new Date(start + 'T00:00:00'); d.setDate(d.getDate() + 7 * w); setStart(ymd(d)) }
+  const shift = w => { setSummary(null); const d = new Date(start + 'T00:00:00'); d.setDate(d.getDate() + 7 * w); setStart(ymd(d)) }
 
   const exportCsv = async () => {
     setBusy('export')
     try {
       const rows = await attendanceRows(range.from, range.to, people)
       if (!rows.length) toast('No attendance in those weeks')
-      else { download(rowsToCsv(rows), `kir-attendance-${range.label.replace(' to ', '_to_')}.csv`); toast(`⬇ ${rows.length} record(s) exported`) }
+      else {
+        download(rowsToCsv(rows), `kir-attendance-${range.label.replace(' to ', '_to_')}.csv`)
+        const t = totals(rows); setSummary({ ...t, noRate: [...new Set(rows.filter(r => !r.rate).map(r => r.name))] })
+        toast(`⬇ ${rows.length} record(s) exported`)
+      }
     } catch (e) { toast(e.message) }
     setBusy('')
   }
@@ -57,19 +62,21 @@ export default function WeeksModal({ open, onClose, date, onImported }) {
           <b>1. Export</b>
           <div className="flex flex-wrap gap-2 items-center">
             <label className="text-muted text-xs">Week of</label>
-            <input type="date" value={start} onChange={e => e.target.value && setStart(e.target.value)} />
-            <select value={count} onChange={e => setCount(+e.target.value)}>
+            <input type="date" value={start} onChange={e => { if (e.target.value) { setStart(e.target.value); setSummary(null) } }} />
+            <select value={count} onChange={e => { setCount(+e.target.value); setSummary(null) }}>
               {[1, 2, 3, 4, 5, 6, 8, 12].map(n => <option key={n} value={n}>{n} week{n > 1 ? 's' : ''}</option>)}
             </select>
           </div>
           <div className="flex flex-wrap gap-2">
             <Btn sm onClick={() => shift(-1)}>◀ Earlier</Btn>
-            <Btn sm onClick={() => setStart(ymd(new Date()))}>This week</Btn>
+            <Btn sm onClick={() => { setStart(ymd(new Date())); setSummary(null) }}>This week</Btn>
             <Btn sm onClick={() => shift(1)}>Later ▶</Btn>
           </div>
           <div className="text-muted text-xs">{range.label} (Mon–Sun)</div>
           <Btn v="primary" disabled={!!busy} onClick={exportCsv}>{busy === 'export' ? 'Exporting…' : '⬇ Export CSV'}</Btn>
-          <div className="text-muted text-xs">One row per person per day: Date, Name, Role, Time In, Time Out, Hours. Opens in Excel / Google Sheets.</div>
+          {summary && <Note>Total: <b>{summary.days}</b> day(s) · <b>{summary.hours.toFixed(2)}</b> hours · Salary <b>{summary.salary.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>
+            {summary.noRate.length > 0 && <div className="mt-1 text-warn">No pay rate set for: {summary.noRate.join(', ')} (salary 0). Set it in People → person → Edit.</div>}</Note>}
+          <div className="text-muted text-xs">One row per person per day: Date, Name, Role, Time In, Time Out, Hours, Rate, Salary, and a TOTAL row at the bottom. Opens in Excel / Google Sheets.</div>
         </section>
 
         <section className="grid gap-2 border-t border-line pt-3">

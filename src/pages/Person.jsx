@@ -86,6 +86,7 @@ export default function Person({ arg }) {
   const [guided, setGuided] = useState(false)
   const [upMsg, setUpMsg] = useState('')
   const [zoom, setZoom] = useState(null)
+  const [form, setForm] = useState(null)
 
   const load = async () => {
     const [pp, s, e] = await Promise.all([store.people.get(arg), store.samples.byPerson(arg), store.events.list({ person_id: arg, limit: 30 })])
@@ -110,10 +111,12 @@ export default function Person({ arg }) {
   }
 
   if (!p) return <Empty>Loading…</Empty>
-  const edit = async () => {
-    const name = prompt('Name', p.name); if (name === null) return
-    const role = prompt('Role', p.role || ''); if (role === null) return
-    await store.people.update(p.id, { name: name.trim() || p.name, role }); await load(); await refresh()
+  const saveEdit = async () => {
+    const rate = Math.max(0, Number(String(form.rate).replace(/[^0-9.]/g, '')) || 0)
+    try {
+      await store.people.update(p.id, { name: form.name.trim() || p.name, role: form.role.trim(), rate, rate_type: form.rate_type })
+      setForm(null); await load(); await refresh(); toast('✅ Saved')
+    } catch (e) { toast(/rate/.test(e.message) ? 'Cloud database needs updating: run supabase.sql again in Supabase SQL Editor' : e.message) }
   }
   const toggle = async () => { await store.people.update(p.id, { active: p.active === false }); await load(); await refresh() }
   const remove = async () => {
@@ -128,9 +131,9 @@ export default function Person({ arg }) {
       <div className="flex items-center justify-between gap-3 flex-wrap my-3">
         <div className="flex items-center gap-3">
           <Avatar src={[...samples].sort((a, b) => b.quality - a.quality)[0]?.image} size={64} />
-          <div><h1 className="text-xl font-bold">{p.name}</h1><div className="text-muted text-sm">{p.role || 'No role'} · {samples.length} training photo{samples.length === 1 ? '' : 's'}{p.active === false && ' · disabled'}</div></div>
+          <div><h1 className="text-xl font-bold">{p.name}</h1><div className="text-muted text-sm">{p.role || 'No role'} · {p.rate ? `${Number(p.rate).toFixed(2)} per ${p.rate_type === 'hour' ? 'hour' : 'day'} · ` : ''}{samples.length} training photo{samples.length === 1 ? '' : 's'}{p.active === false && ' · disabled'}</div></div>
         </div>
-        <div className="flex gap-2"><Btn sm onClick={edit}>Edit</Btn><Btn sm onClick={toggle}>{p.active === false ? 'Enable' : 'Disable'}</Btn><Btn sm v="danger" onClick={remove}>Delete</Btn></div>
+        <div className="flex gap-2"><Btn sm onClick={() => setForm({ name: p.name, role: p.role || '', rate: p.rate || '', rate_type: p.rate_type === 'hour' ? 'hour' : 'day' })}>Edit</Btn><Btn sm onClick={toggle}>{p.active === false ? 'Enable' : 'Disable'}</Btn><Btn sm v="danger" onClick={remove}>Delete</Btn></div>
       </div>
       {samples.length < 5 && <div className="mb-3"><Note>Add <b>{5 - samples.length}+ more photos</b> for reliable recognition. <b>Guided capture</b> takes 6 different angles automatically.</Note></div>}
       <Card>
@@ -157,6 +160,24 @@ export default function Person({ arg }) {
       <h2 className="font-semibold mt-5 mb-2">Recent sightings</h2>
       <div className="grid gap-1.5">{events.length ? events.map(e => <EventRow key={e.id} e={e} onZoom={setZoom} />) : <Empty>Not seen yet</Empty>}</div>
       {guided && <GuidedCapture person={p} onClose={() => setGuided(false)} onDone={async () => { setGuided(false); await load(); await refresh() }} />}
+      <Modal open={!!form} onClose={() => setForm(null)} title={`Edit ${p.name}`}>
+        {form && <div className="grid gap-2.5 text-sm">
+          <label className="grid gap-1"><span className="text-muted text-xs">Name</span>
+            <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
+          <label className="grid gap-1"><span className="text-muted text-xs">Role</span>
+            <input value={form.role} placeholder="Staff, Cashier…" onChange={e => setForm({ ...form, role: e.target.value })} /></label>
+          <div className="grid gap-1"><span className="text-muted text-xs">Pay rate (used for Salary in the weekly time sheet)</span>
+            <div className="flex gap-2">
+              <input className="flex-1 min-w-0" inputMode="decimal" placeholder="e.g. 610" value={form.rate} onChange={e => setForm({ ...form, rate: e.target.value })} />
+              <select value={form.rate_type} onChange={e => setForm({ ...form, rate_type: e.target.value })}>
+                <option value="day">per day</option><option value="hour">per hour</option>
+              </select>
+            </div>
+            <span className="text-muted text-xs">Per day: paid the rate for each day present. Per hour: rate × hours from Time In to Time Out.</span>
+          </div>
+          <Btn v="good" onClick={saveEdit}>Save</Btn>
+        </div>}
+      </Modal>
       <Zoom src={zoom} onClose={() => setZoom(null)} />
     </div>
   )
